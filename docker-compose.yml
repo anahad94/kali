@@ -1,0 +1,127 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    volumes:
+      # Persists database data across container restarts
+      - postgres_data:/var/lib/postgresql/data/
+    environment:
+      # These should ideally be managed via a .env file and Docker Compose's env_file property
+      # For simplicity in this example, they are hardcoded.
+      - POSTGRES_USER=outreachappuser
+      - POSTGRES_PASSWORD=outreachapppassword
+      - POSTGRES_DB=outreachappdb
+    ports:
+      # Maps container port 5432 to host port 5433 to avoid conflicts with local PostgreSQL
+      - "5433:5432"
+    # Healthcheck can be added for better startup orchestration
+    # healthcheck:
+    #   test: ["CMD-SHELL", "pg_isready -U outreachappuser -d outreachappdb"]
+    #   interval: 10s
+    #   timeout: 5s
+    #   retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      # Standard Redis port
+      - "6379:6379"
+    # Healthcheck for Redis
+    # healthcheck:
+    #   test: ["CMD", "redis-cli", "ping"]
+    #   interval: 10s
+    #   timeout: 5s
+    #   retries: 5
+
+  app:
+    build:
+      context: . # Docker build context is the current directory
+      dockerfile: Dockerfile # Specifies the Dockerfile for the app service
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      # Mounts the local './app' directory to '/app/app' in the container.
+      # This enables live reloading with Uvicorn's --reload flag during development.
+      # Changes in your local './app' directory will reflect immediately in the container.
+      - ./app:/app/app
+    ports:
+      # Maps container port 8000 to host port 8000
+      - "8000:8000"
+    environment:
+      # Database connection URL for the application.
+      # 'db' is the service name of the PostgreSQL container.
+      - DATABASE_URL=postgresql://outreachappuser:outreachapppassword@db:5432/outreachappdb
+      # Celery broker and result backend URLs.
+      # 'redis' is the service name of the Redis container.
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      # Application specific settings - ideally loaded from an .env file
+      # Ensure these match your app.core.config.py expectations or are loaded via a .env file
+      # that your Settings class in config.py reads.
+      # Example:
+      # - OPENAI_API_KEY=${OPENAI_API_KEY}
+      # - APIFY_API_TOKEN=${APIFY_API_TOKEN}
+      # - GOOGLE_APPLICATION_CREDENTIALS=/app/app/gcp_credentials.json # If mounting credentials
+      # - INSTANTLY_API_KEY=${INSTANTLY_API_KEY}
+      # - APP_NAME="Asset Outreach Dev"
+      # - DEBUG_MODE=True
+    depends_on:
+      # Ensures 'db' and 'redis' services are started before 'app'
+      # Note: depends_on does not guarantee services are "ready", only "started".
+      # For readiness, healthchecks (commented out above) or a wait-for-it script can be used.
+      db:
+        condition: service_started # or service_healthy if healthcheck is defined
+      redis:
+        condition: service_started # or service_healthy if healthcheck is defined
+    # env_file:
+    #   - .env # Example of loading environment variables from a .env file
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker # Specifies the Dockerfile for the worker service
+    # Example command: runs Celery worker, listens to 'default' queue, 1 concurrent process.
+    # Adjust queue name, concurrency, and other Celery flags as needed.
+    # The module path 'app.workers.celery_app.celery_app' must point to your Celery app instance.
+    command: celery -A app.workers.celery_app.celery_app worker -l info -Q default -c 1
+    volumes:
+      # Mounts the local './app' directory to '/app/app' in the container.
+      # This allows changes in worker code (tasks, Celery app setup) to be reflected
+      # without rebuilding the image, useful during development.
+      - ./app:/app/app
+    environment:
+      # Database connection URL for the worker.
+      - DATABASE_URL=postgresql://outreachappuser:outreachapppassword@db:5432/outreachappdb
+      # Celery broker and result backend URLs.
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      # Worker specific settings or shared app settings
+      # - OPENAI_API_KEY=${OPENAI_API_KEY} # Example
+    depends_on:
+      db:
+        condition: service_started
+      redis:
+        condition: service_started
+    # env_file:
+    #   - .env # Example of loading environment variables from a .env file
+
+volumes:
+  # Defines a named volume for PostgreSQL data persistence.
+  # Docker manages this volume. 'external: false' is the default.
+  postgres_data: {}
+  # If you wanted to use a host path for pg data (less common for simple setups):
+  # postgres_data:
+  #   driver: local
+  #   driver_opts:
+  #     type: 'none'
+  #     o: 'bind'
+  #     device: '/path/on/host/for/postgres_data'
+
+# To run:
+# 1. Ensure you have a .env file in the same directory as docker-compose.yml if you use env_file
+#    or rely on environment variables being set in your shell.
+# 2. Run `docker-compose up` or `docker compose up` (for newer Docker versions).
+# 3. Add `-d` to run in detached mode: `docker compose up -d`.
+# 4. To rebuild images: `docker compose up --build`.
+# 5. To stop: `docker compose down`.
+# 6. To stop and remove volumes: `docker compose down -v`.

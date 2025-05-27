@@ -1,0 +1,58 @@
+# Core Web Framework & Server
+fastapi
+uvicorn[standard] # Includes standard dependencies like watchfiles for --reload
+
+# Data Validation & Settings Management
+pydantic
+pydantic-settings
+
+# Database ORM & PostgreSQL Driver
+sqlalchemy
+psycopg2-binary # For PostgreSQL connection
+alembic # For database migrations
+
+# Asynchronous Task Queue & Message Broker Client
+celery
+redis # For Celery broker and result backend
+
+# HTTP Clients & Resilience
+httpx # Modern async HTTP client
+tenacity # For retrying operations
+
+# Web Scraping & HTML/XML Parsing
+beautifulsoup4 # For parsing HTML and XML
+lxml # Faster XML/HTML parser, often used by BeautifulSoup
+
+# Robots.txt Parsing
+robotexclusionrulesparser # For parsing robots.txt files
+
+# PDF Generation & Templating
+WeasyPrint # For converting HTML/CSS to PDF
+Jinja2 # For templating (e.g., HTML templates for PDF reports)
+
+# Google API Client Libraries
+google-api-python-client # General Google API client
+google-auth-oauthlib # For Google OAuth 2.0
+google-auth-httplib2 # For Google Authentication with httplib2
+
+# --- Optional Enhancements (Commented Out) ---
+
+# For Advanced SEO Analysis (if integrating with specific paid tools via their Python SDKs)
+# ahrefs-client # Example: if an Ahrefs Python client exists
+# semrush-api # Example: if a SEMrush Python client exists
+
+# For Charting in Reports (if generating charts directly in Python for PDFs/HTML)
+# matplotlib # Popular plotting library
+# seaborn # Statistical data visualization based on matplotlib
+# Plotly # Interactive, D3.js-based charting
+
+# For Advanced Data Analysis & Manipulation (if performing complex analysis in Python)
+# pandas
+# numpy
+
+# For specific authentication methods if needed beyond Google's libraries
+# python-jose[cryptography] # For JWT handling
+# passlib[bcrypt] # For password hashing (if managing users directly)
+
+# For form data if exposing traditional HTML forms via FastAPI (less common for API-first)
+# python-multipart

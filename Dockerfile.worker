@@ -1,0 +1,93 @@
+# 1. Start from an official Python base image
+FROM python:3.10-slim
+
+# 2. Set environment variables for Python
+ENV PYTHONUNBUFFERED 1
+ENV PYTHONDONTWRITEBYTECODE 1
+
+# 3. Install system dependencies for WeasyPrint and other common needs
+# Using --no-install-recommends to reduce image size
+# Cleaning up apt lists afterwards
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    libpango-1.0-0 \
+    libcairo2 \
+    libgdk-pixbuf2.0-0 \
+    libffi-dev \
+    shared-mime-info \
+    && rm -rf /var/lib/apt/lists/*
+
+# 4. Create and set a working directory
+WORKDIR /app
+
+# 5. Copy the requirements.txt file into the image
+# This should be the combined requirements.txt for both Outreach and SEO Audit systems
+COPY requirements.txt .
+
+# 6. Install the Python dependencies
+# Using --no-cache-dir to reduce image size
+RUN pip install --no-cache-dir -r requirements.txt
+
+# 7. Copy the entire ./app directory into the image's /app/app directory
+# This assumes your application code (including Celery app and tasks for both systems)
+# is in a directory named 'app' in the same context as this Dockerfile
+COPY ./app /app/app
+
+# 8. Set the command to run the Celery worker
+# This command assumes:
+# - Your Celery application instance is named 'celery_app'
+# - It is located in a file named 'celery_app.py' (or accessible via this module path)
+# - This file is within the 'app.workers' package (i.e., /app/app/workers/celery_app.py)
+# The WORKDIR is /app, and the Python path includes /app.
+# So, 'app.workers.celery_app' refers to the Python module /app/app/workers/celery_app.py
+# and 'celery_app' is the variable name of the Celery app instance inside that module.
+CMD ["celery", "-A", "app.workers.celery_app.celery_app", "worker", "-l", "info"]
+
+# Notes:
+# - Ensure your `requirements.txt` includes WeasyPrint, Celery, and all other dependencies
+#   for both the Outreach and SEO Audit systems.
+# - Adjust the module path "app.workers.celery_app.celery_app" if your Celery
+#   application instance is defined elsewhere or named differently.
+#
+# - The Celery worker will use the default concurrency pool (prefork on Unix-like systems).
+#   For I/O-bound tasks (common in web apps), consider using `eventlet` or `gevent`.
+#   If you choose to use them, add the pool option to the CMD (e.g., `-P eventlet`)
+#   and ensure `eventlet` (or `gevent`) is in your `requirements.txt`.
+#   Example with eventlet:
+#   CMD ["celery", "-A", "app.workers.celery_app.celery_app", "worker", "-l", "info", "-P", "eventlet"]
+#
+# - Ensure that the copied application code (`./app` directory) contains the
+#   Celery application setup and task definitions (for both Outreach and SEO Audit)
+#   in the structure expected by the CMD.
+#
+# Example Celery app instance in `/app/app/workers/celery_app.py`:
+# ```python
+# from celery import Celery
+# # from app.core.config import settings # Assuming your settings are here
+#
+# # Placeholder for settings for clarity in this example
+# class SettingsPlaceholder:
+#     CELERY_BROKER_URL = "redis://localhost:6379/0"
+#     CELERY_RESULT_BACKEND = "redis://localhost:6379/0"
+# settings = SettingsPlaceholder()
+#
+# celery_app = Celery(
+#     "worker_app_combined", # A name for your combined worker app
+#     broker=settings.CELERY_BROKER_URL,
+#     backend=settings.CELERY_RESULT_BACKEND,
+#     include=[
+#         'app.workers.tasks', # For Outreach system tasks
+#         'app.workers.seo_audit_tasks' # Example: For SEO Audit system tasks (if in a separate file)
+#     ]
+# )
+#
+# celery_app.conf.update(
+#     task_serializer='json',
+#     accept_content=['json'],
+#     result_serializer='json',
+#     timezone='UTC',
+#     enable_utc=True,
+# )
+# ```
+# The tasks for both systems should be discoverable by Celery, typically by ensuring
+# they are imported when the Celery app instance is defined or via the `include` list.
